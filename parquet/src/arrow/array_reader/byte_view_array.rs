@@ -861,3 +861,30 @@ mod tests {
         assert_eq!(decoder.max_remaining_values, 2);
     }
 }
+
+#[cfg(test)]
+mod invalid_input_tests {
+    use super::*;
+    use crate::arrow::buffer::view_buffer::ViewBuffer;
+
+    /// A skip must not move the offset past the buffer: the read slices the
+    /// buffer from that offset without a bounds check.
+    #[test]
+    fn plain_skip_past_end_fails() {
+        // One value of length 100 in a buffer that holds one byte of it.
+        let mut data = 100u32.to_le_bytes().to_vec();
+        data.push(b'a');
+
+        for validate_utf8 in [false, true] {
+            let mut decoder =
+                ByteViewArrayDecoderPlain::new(Bytes::from(data.clone()), 2, None, validate_utf8);
+            let err = decoder.skip(1).unwrap_err();
+            assert_eq!(err.to_string(), "EOF: eof decoding byte array");
+
+            let mut output = ViewBuffer::default();
+            assert_eq!(decoder.read(&mut output, 0).unwrap(), 0);
+            let err = decoder.read(&mut output, 1).unwrap_err();
+            assert_eq!(err.to_string(), "EOF: eof decoding byte array");
+        }
+    }
+}

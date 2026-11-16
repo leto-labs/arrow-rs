@@ -916,3 +916,38 @@ mod tests {
         assert_eq!(decoder.read(&mut output, 1).unwrap(), 0);
     }
 }
+
+#[cfg(test)]
+mod invalid_input_tests {
+    use super::*;
+
+    /// One value of length 100 in a buffer that holds one byte of it.
+    fn truncated_value() -> Bytes {
+        let mut data = 100u32.to_le_bytes().to_vec();
+        data.push(b'a');
+        Bytes::from(data)
+    }
+
+    /// A skip must not move the offset past the buffer. Before, the next read
+    /// subtracted that offset from the buffer length.
+    #[test]
+    fn plain_skip_past_end_fails() {
+        let mut decoder = ByteArrayDecoderPlain::new(truncated_value(), 2, None, false);
+        let err = decoder.skip(1).unwrap_err();
+        assert_eq!(err.to_string(), "EOF: eof decoding byte array");
+
+        let mut output = OffsetBuffer::<i32>::with_capacity(0);
+        let err = decoder.read(&mut output, 1).unwrap_err();
+        assert_eq!(err.to_string(), "EOF: eof decoding byte array");
+    }
+
+    /// A page can declare zero values and still hold value bytes: the
+    /// regression file is a dictionary page. Before, the byte estimate
+    /// divided by that count.
+    #[test]
+    fn plain_read_without_declared_values_reads_nothing() {
+        let mut decoder = ByteArrayDecoderPlain::new(truncated_value(), 2, Some(0), false);
+        let mut output = OffsetBuffer::<i32>::with_capacity(0);
+        assert_eq!(decoder.read(&mut output, 1).unwrap(), 0);
+    }
+}
