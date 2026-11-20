@@ -65,7 +65,7 @@ pub(crate) unsafe fn append_gathered_nulls(
         nulls.append_n_non_nulls(indices.len());
         return;
     }
-    let gathered = take_bits::<UInt32Type, false>(source_nulls.inner(), indices);
+    let gathered = take_bits::<UInt32Type, false, false>(source_nulls.inner(), indices);
     nulls.append_buffer(&NullBuffer::new(gathered));
 }
 
