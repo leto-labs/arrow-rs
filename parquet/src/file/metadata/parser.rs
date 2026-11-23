@@ -1,3 +1,5 @@
+// Modified by the Longbow authors; see third_party/README.md.
+
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: See the NOTICE file distributed with this work for additional information regarding copyright ownership
 // SPDX-FileContributor: Licensed to the Apache Software Foundation (ASF) under one or more contributor license agreements
@@ -9,7 +11,6 @@
 
 use std::ops::Range;
 
-use bytes::Bytes;
 
 use crate::errors::{ParquetError, Result};
 use crate::file::metadata::column_chunk::{ColumnChunkEntries, ColumnChunkKey};
@@ -235,16 +236,14 @@ pub(crate) fn decode_metadata(
 ///   Ignored when `column_index_policy` is [`PageIndexPolicy::Skip`].
 /// * `offset_index_mask` - The row groups and leaf columns whose offset indexes are parsed.
 ///   Ignored when `offset_index_policy` is [`PageIndexPolicy::Skip`].
-/// * `bytes` - The byte slice containing the page index data.
-/// * `start_offset` - The offset where `bytes` begin in the file.
-pub(crate) fn parse_page_index(
+/// * `get_bytes` - Supplies the bytes for each selected index range.
+pub(crate) fn parse_page_index<B: AsRef<[u8]>>(
     metadata: &ParquetMetaData,
     column_index_policy: PageIndexPolicy,
     offset_index_policy: PageIndexPolicy,
     column_index_mask: &ColumnChunkMask,
     offset_index_mask: &ColumnChunkMask,
-    bytes: &Bytes,
-    start_offset: u64,
+    mut get_bytes: impl FnMut(Range<u64>) -> Result<B>,
 ) -> Result<Option<PageIndex>> {
     let column_indexes = if column_index_policy == PageIndexPolicy::Skip {
         None
@@ -252,8 +251,7 @@ pub(crate) fn parse_page_index(
         Some(parse_column_index(
             metadata,
             column_index_mask,
-            bytes,
-            start_offset,
+            &mut get_bytes,
         )?)
     };
     let offset_indexes = if offset_index_policy == PageIndexPolicy::Skip {
@@ -263,8 +261,7 @@ pub(crate) fn parse_page_index(
             metadata,
             offset_index_policy,
             offset_index_mask,
-            bytes,
-            start_offset,
+            &mut get_bytes,
         )?)
     };
 
@@ -305,11 +302,10 @@ fn reserve_index_entries<T>(
     Ok(entries)
 }
 
-fn parse_column_index(
+fn parse_column_index<B: AsRef<[u8]>>(
     metadata: &ParquetMetaData,
     mask: &ColumnChunkMask,
-    bytes: &Bytes,
-    start_offset: u64,
+    get_bytes: &mut impl FnMut(Range<u64>) -> Result<B>,
 ) -> Result<ColumnChunkEntries<ColumnIndexMetaData>> {
     let mut entries =
         reserve_index_entries(metadata, mask, ColumnChunkMetaData::column_index_range)?;
@@ -320,9 +316,10 @@ fn parse_column_index(
         for col_idx in mask.column_indices(rg.num_columns()) {
             let col = rg.column(col_idx);
             if let Some(r) = col.column_index_range() {
-                let idx_bytes = get_index_bytes(bytes, start_offset, r)?;
-                let idx =
-                    inner::parse_single_column_index(idx_bytes, metadata, col, rg_idx, col_idx)?;
+                let idx_bytes = get_bytes(r)?;
+                let idx = inner::parse_single_column_index(
+                    idx_bytes.as_ref(), metadata, col, rg_idx, col_idx,
+                )?;
                 entries.push((ColumnChunkKey::try_new(rg_idx, col_idx)?, idx));
             }
         }
@@ -335,12 +332,11 @@ fn parse_column_index(
     )
 }
 
-fn parse_offset_index(
+fn parse_offset_index<B: AsRef<[u8]>>(
     metadata: &ParquetMetaData,
     offset_index_policy: PageIndexPolicy,
     mask: &ColumnChunkMask,
-    bytes: &Bytes,
-    start_offset: u64,
+    get_bytes: &mut impl FnMut(Range<u64>) -> Result<B>,
 ) -> Result<ColumnChunkEntries<OffsetIndexMetaData>> {
     let mut entries =
         reserve_index_entries(metadata, mask, ColumnChunkMetaData::offset_index_range)?;
@@ -349,9 +345,10 @@ fn parse_offset_index(
         for col_idx in mask.column_indices(rg.num_columns()) {
             let col = rg.column(col_idx);
             if let Some(r) = col.offset_index_range() {
-                let idx_bytes = get_index_bytes(bytes, start_offset, r)?;
-                let idx =
-                    inner::parse_single_offset_index(idx_bytes, metadata, col, rg_idx, col_idx)?;
+                let idx_bytes = get_bytes(r)?;
+                let idx = inner::parse_single_offset_index(
+                    idx_bytes.as_ref(), metadata, col, rg_idx, col_idx,
+                )?;
                 entries.push((ColumnChunkKey::try_new(rg_idx, col_idx)?, idx));
             } else if offset_index_policy == PageIndexPolicy::Required {
                 return Err(general_err!("missing offset index"));
@@ -364,10 +361,4 @@ fn parse_offset_index(
         metadata.file_metadata().schema_descr().num_columns(),
         entries,
     )
-}
-
-fn get_index_bytes(bytes: &[u8], start_offset: u64, range: Range<u64>) -> Result<&[u8]> {
-    let start = usize::try_from(range.start - start_offset)?;
-    let end = usize::try_from(range.end - start_offset)?;
-    Ok(&bytes[start..end])
 }

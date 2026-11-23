@@ -222,6 +222,11 @@ impl ParquetMetaData {
         })
     }
 
+    /// Whether two metadata views share the same immutable row group allocation.
+    pub fn shares_row_groups(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.row_groups, &other.row_groups)
+    }
+
     /// Returns the number of rows in `row_group_idx`.
     ///
     /// Returns an error if the row group index is out of bounds or its row
@@ -285,8 +290,7 @@ impl ParquetMetaData {
             if let Some(page_index) = page_index.as_any().downcast_ref::<PageIndex>() {
                 // need to account for the `Arc` wrapper overhead
                 2 * std::mem::size_of::<usize>() // Arc stores weak and strong counts on the heap...
-                    + std::mem::size_of::<PageIndex>() // alongside an instance of PageIndex
-                    + page_index.heap_size()
+                    + page_index.memory_size() // alongside an instance of PageIndex
             } else {
                 0
             }
@@ -2282,7 +2286,7 @@ mod tests {
             .set_row_groups(row_group_meta_with_stats)
             .build();
 
-        // Base size without page index
+        // Base size without page index, including the shared row-group allocation
         #[cfg(not(feature = "encryption"))]
         let base_expected_size = 2814;
         #[cfg(feature = "encryption")]
@@ -2321,9 +2325,9 @@ mod tests {
 
         // Size with page index (includes Arc overhead plus PageIndex heap size)
         #[cfg(not(feature = "encryption"))]
-        let bigger_expected_size = 3296;
+        let bigger_expected_size = 3320;
         #[cfg(feature = "encryption")]
-        let bigger_expected_size = 3464;
+        let bigger_expected_size = 3488;
 
         // more set fields means more memory usage
         assert!(bigger_expected_size > base_expected_size);

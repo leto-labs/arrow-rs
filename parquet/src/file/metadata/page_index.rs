@@ -1,3 +1,5 @@
+// Modified by the Longbow authors; see third_party/README.md.
+
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: See the NOTICE file distributed with this work for additional information regarding copyright ownership
 // SPDX-FileContributor: Licensed to the Apache Software Foundation (ASF) under one or more contributor license agreements
@@ -515,6 +517,11 @@ impl PageIndex {
             .map(|(key, index)| (key.coordinates(), index));
 
         (column_indexes, offset_indexes)
+    }
+
+    /// Estimate the bytes occupied by this index and its owned data.
+    pub fn memory_size(&self) -> usize {
+        std::mem::size_of::<Self>() + self.heap_size()
     }
 }
 
