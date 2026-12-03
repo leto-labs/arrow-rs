@@ -1508,22 +1508,25 @@ mod invalid_input_tests {
         assert_eq!(slice.read_byte().unwrap(), 0x5A);
     }
 
-    /// A binary length is not trusted. A length past the end of the input is
-    /// an EOF error, and no memory is reserved for it.
+    /// Oversized binary lengths are rejected before reserving memory. A
+    /// truncated payload with a representable length is still an EOF error.
     #[test]
     fn binary_past_end_fails() {
-        // Length 2^40, then three bytes.
-        let data: [u8; 9] = [0x80, 0x80, 0x80, 0x80, 0x80, 0x20, b'a', b'b', b'c'];
-        let mut read = ThriftReadInputProtocol::new(&data[..]);
-        assert!(matches!(
-            read.read_bytes_owned(),
-            Err(ThriftProtocolError::Eof)
-        ));
-        let mut read = ThriftReadInputProtocol::new(&data[..]);
-        assert!(matches!(
-            read.skip(FieldType::Binary),
-            Err(ThriftProtocolError::Eof)
-        ));
+        let oversized: [u8; 9] = [0x80, 0x80, 0x80, 0x80, 0x80, 0x20, b'a', b'b', b'c'];
+        for (data, oversized) in [(&oversized[..], true), (&[4, b'a', b'b', b'c'][..], false)] {
+            for skip in [false, true] {
+                let mut read = ThriftReadInputProtocol::new(data);
+                let error = if skip {
+                    read.skip(FieldType::Binary).unwrap_err()
+                } else {
+                    read.read_bytes_owned().unwrap_err()
+                };
+                assert!(matches!(
+                    (oversized, error),
+                    (true, ThriftProtocolError::IntegerOverflow) | (false, ThriftProtocolError::Eof)
+                ));
+            }
+        }
 
         let data: [u8; 4] = [3, b'a', b'b', b'c'];
         let mut read = ThriftReadInputProtocol::new(&data[..]);

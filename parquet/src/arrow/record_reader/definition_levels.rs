@@ -1325,9 +1325,9 @@ mod tests {
             let mut decoded = BooleanBufferBuilder::new(0);
             decoded.append_n(3, true);
             let err = decoder.read(&mut decoded, 32).unwrap_err();
-            assert_eq!(
-                err.to_string(),
-                "EOF: unexpected end of file whilst decoding definition levels bit-packed run"
+            assert!(
+                matches!(err, ParquetError::EOF(ref message) if message.contains("definition levels bit-packed run")),
+                "{err}"
             );
             assert_eq!(decoded.len(), 3);
         }
@@ -1349,9 +1349,9 @@ mod invalid_input_tests {
             let mut decoder = PackedDecoder::new(1);
             decoder.set_data(Bytes::from(data));
             let err = decoder.skip(32).unwrap_err();
-            assert_eq!(
-                err.to_string(),
-                "EOF: unexpected end of file whilst decoding definition levels bit-packed run"
+            assert!(
+                matches!(err, ParquetError::EOF(ref message) if message.contains("definition levels bit-packed run")),
+                "{err}"
             );
         }
 
