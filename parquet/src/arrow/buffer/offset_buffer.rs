@@ -85,6 +85,15 @@ impl<I: OffsetSizeTrait> OffsetBuffer<I> {
     ) -> Result<()> {
         self.offsets.reserve(keys.len());
 
+        if !I::IS_LARGE
+            && (32..=1024).contains(&keys.len())
+            && self
+                .try_extend_repeated_key(keys, dict_offsets, dict_values)
+                .is_some()
+        {
+            return Ok(());
+        }
+
         for key in keys {
             let index = key.as_usize();
             if index + 1 >= dict_offsets.len() {
@@ -104,6 +113,46 @@ impl<I: OffsetSizeTrait> OffsetBuffer<I> {
             self.offsets.push(index_offset);
         }
         Ok(())
+    }
+
+    fn try_extend_repeated_key<K: ArrowNativeType, V: ArrowNativeType>(
+        &mut self,
+        keys: &[K],
+        dict_offsets: &[V],
+        dict_values: &[u8],
+    ) -> Option<()> {
+        let (first, rest) = keys.split_first()?;
+        let index = first.as_usize();
+        if !rest.iter().all(|key| key.as_usize() == index) {
+            return None;
+        }
+
+        let start = dict_offsets.get(index)?.as_usize();
+        let end = dict_offsets.get(index.checked_add(1)?)?.as_usize();
+        let value = dict_values.get(start..end)?;
+        // Limit the bulk copy to 32 KiB for a full decoder chunk.
+        if value.len() > 32 {
+            return None;
+        }
+        let base = self.values.len();
+        let bytes = value.len() * keys.len();
+        // Fall back before mutation so the scalar path handles overflow in row order.
+        I::from_usize(base.checked_add(bytes)?)?;
+
+        self.values.reserve(bytes);
+        self.values.extend_from_slice(value);
+        let mut copied = value.len();
+        while copied < bytes {
+            let count = copied.min(bytes - copied);
+            self.values.extend_from_within(base..base + count);
+            copied += count;
+        }
+
+        // Every intermediate offset fits because the final offset fits.
+        self.offsets.extend(
+            (1..=keys.len()).map(|n| I::usize_as(base.wrapping_add(n.wrapping_mul(value.len())))),
+        );
+        Some(())
     }
 
     /// Validates that `&self.values[start_offset..]` is a valid UTF-8 sequence
@@ -228,6 +277,40 @@ mod tests {
             strings.iter().map(|x| x.unwrap()).collect::<Vec<_>>(),
             vec!["hello", "bar", "cd", "f", "ab", "e"]
         )
+    }
+
+    #[test]
+    fn test_repeated_dictionary_keys_match_scalar_append() {
+        let dict_offsets = [0i32, 0, 3, 5];
+        let dict_values = b"abcde";
+        for mut keys in [vec![0; 32], vec![1; 127], vec![2; 1024], vec![2; 1025]] {
+            let mut actual = OffsetBuffer::<i32>::with_capacity(0);
+            let mut expected = OffsetBuffer::<i32>::with_capacity(0);
+            for _ in 0..2 {
+                actual
+                    .extend_from_dictionary(&keys, &dict_offsets, dict_values)
+                    .unwrap();
+                for key in keys.iter().map(|&key| key as usize) {
+                    let start = dict_offsets[key] as usize;
+                    let end = dict_offsets[key + 1] as usize;
+                    expected.try_push(&dict_values[start..end], false).unwrap();
+                }
+                assert_eq!(actual.values, expected.values);
+                assert_eq!(actual.offsets, expected.offsets);
+                *keys.last_mut().unwrap() = 0;
+            }
+        }
+    }
+
+    #[test]
+    fn test_repeated_invalid_dictionary_keys_are_refused() {
+        let mut buffer = OffsetBuffer::<i32>::with_capacity(0);
+        let error = buffer
+            .extend_from_dictionary(&[2; 32], &[0, 3], b"abc")
+            .unwrap_err();
+        assert!(error.to_string().contains("dictionary key beyond bounds"));
+        assert!(buffer.is_empty());
+        assert!(buffer.values.is_empty());
     }
 
     #[test]
