@@ -1,36 +1,38 @@
-# Longbow 60.1 patch branch
+# Longbow 60.2 patch branch
 
-Base: Apache Arrow tag `60.1.0`, commit
-`b391e5af7dff9f6909af45c01f7dddb68ba08c0f`.
+Base: Apache Arrow tag `60.2.0`, commit
+`5d46410e46b2f5c09fc5dbdef856efcc28541c85`.
 
-Published sources are the Apache `60.1.0` Git tag and the 60.1.0 crate archives
+Published sources are the Apache `60.2.0` Git tag and the 60.2.0 crate archives
 linked below. [LICENSE.txt](LICENSE.txt) and
 [NOTICE.txt](NOTICE.txt) remain unchanged. Only `arrow-arith`,
 `arrow-select` and `parquet` carry patches. All other resolved Arrow packages
 still come from this same gitlink. The consuming Longbow repository records the complete cross-engine inventory
 in `third_party/README.md` and `docs/UPSTREAM_MATRIX.toml`.
 
-### arrow-arith 60.1.0
+The upstream 60.2.0 tag includes the BFE fix (`4213ecfee`, RUSTSEC-2026-0595).
 
-- Published source: [arrow-arith 60.1.0](https://static.crates.io/crates/arrow-arith/arrow-arith-60.1.0.crate); [Apache tag source](https://github.com/apache/arrow-rs/tree/60.1.0/arrow-arith).
+### arrow-arith 60.2.0
+
+- Published source: [arrow-arith 60.2.0](https://static.crates.io/crates/arrow-arith/arrow-arith-60.2.0.crate); [Apache tag source](https://github.com/apache/arrow-rs/tree/60.2.0/arrow-arith).
 - Local source: `arrow-rs/arrow-arith`.
 
 | Family | Purpose in this stack | Dependent feature | Classification |
 |---|---|---|---|
 | DK | Optimistic checked decimal add, subtract and multiply with the checked kernel as fallback | NARROW-DECIMALS | UPSTREAMABLE |
 
-### arrow-select 60.1.0
+### arrow-select 60.2.0
 
-- Published source: [arrow-select 60.1.0](https://static.crates.io/crates/arrow-select/arrow-select-60.1.0.crate); [Apache tag source](https://github.com/apache/arrow-rs/tree/60.1.0/arrow-select).
+- Published source: [arrow-select 60.2.0](https://static.crates.io/crates/arrow-select/arrow-select-60.2.0.crate); [Apache tag source](https://github.com/apache/arrow-rs/tree/60.2.0/arrow-select).
 - Local source: `arrow-rs/arrow-select`.
 
 | Family | Purpose in this stack | Dependent feature | Classification |
 |---|---|---|---|
 | R | Push borrowed record-batch ranges beside upstream interleaving with equivalent bypass and view-GC policy | RX-REPARTITION | UPSTREAMABLE |
 
-### parquet 60.1.0
+### parquet 60.2.0
 
-- Published source: [parquet 60.1.0](https://static.crates.io/crates/parquet/parquet-60.1.0.crate); [Apache tag source](https://github.com/apache/arrow-rs/tree/60.1.0/parquet).
+- Published source: [parquet 60.2.0](https://static.crates.io/crates/parquet/parquet-60.2.0.crate); [Apache tag source](https://github.com/apache/arrow-rs/tree/60.2.0/parquet).
 - Local source: `arrow-rs/parquet`.
 
 | Family | Purpose in this stack | Dependent feature | Classification |

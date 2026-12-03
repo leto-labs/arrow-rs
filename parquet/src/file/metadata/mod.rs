@@ -432,6 +432,7 @@ pub struct ParquetMetaDataBuilder {
     page_index: Option<Arc<dyn PageIndexProvider>>,
     #[cfg(feature = "encryption")]
     file_decryptor: Option<Arc<FileDecryptor>>,
+    page_cache: Option<Arc<dyn PageCache>>,
 }
 
 impl ParquetMetaDataBuilder {
@@ -443,6 +444,7 @@ impl ParquetMetaDataBuilder {
             page_index: None,
             #[cfg(feature = "encryption")]
             file_decryptor: None,
+            page_cache: None,
         }
     }
 
@@ -454,6 +456,7 @@ impl ParquetMetaDataBuilder {
             page_index: metadata.page_index,
             #[cfg(feature = "encryption")]
             file_decryptor: metadata.file_decryptor,
+            page_cache: metadata.page_cache,
         }
     }
 
@@ -542,6 +545,7 @@ impl ParquetMetaDataBuilder {
             page_index: self.page_index,
             #[cfg(feature = "encryption")]
             file_decryptor: self.file_decryptor,
+            page_cache: self.page_cache,
         }
     }
 }
