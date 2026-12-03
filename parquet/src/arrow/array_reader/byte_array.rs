@@ -901,7 +901,7 @@ mod tests {
             .into_iter()
             .find(|(encoding, _)| *encoding == Encoding::DELTA_LENGTH_BYTE_ARRAY)
             .unwrap();
-        let mut decoder = ByteArrayDecoderDeltaLength::new(page, true).unwrap();
+        let mut decoder = ByteArrayDecoderDeltaLength::new(page, 4, true).unwrap();
         let mut output = OffsetBuffer::<i32>::with_capacity(0);
         output.try_push(b"prefix", true).unwrap();
 
@@ -927,7 +927,7 @@ mod tests {
             .into_iter()
             .find(|(encoding, _)| *encoding == Encoding::DELTA_LENGTH_BYTE_ARRAY)
             .unwrap();
-        let mut decoder = ByteArrayDecoderDeltaLength::new(page, false).unwrap();
+        let mut decoder = ByteArrayDecoderDeltaLength::new(page, 2, false).unwrap();
         let data_offset = decoder.data_offset;
         let mut output = OffsetBuffer::<i32> {
             offsets: vec![0, i32::MAX],
@@ -942,7 +942,7 @@ mod tests {
         assert_eq!(output.values.len(), i32::MAX as usize);
         assert_eq!(output.offsets, vec![0, i32::MAX]);
         assert_eq!(decoder.data_offset, data_offset);
-        assert_eq!(decoder.length_offset, 0);
+        assert_eq!(decoder.lengths.remaining(), 2);
 
         assert_eq!(decoder.read(&mut output, 1).unwrap(), 1);
         assert_eq!(output.offsets, vec![0, i32::MAX, i32::MAX]);
